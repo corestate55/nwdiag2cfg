@@ -24,6 +24,8 @@ DEFAULTS = [
     ('unused_ports', 'none', '1.1 / 6.2', '未使用ポートの扱い（none=設定しない、shutdown）'),
     ('stp_mode', 'rapid-pvst', '6.2', 'STP モード（冗長経路がある場合）'),
     ('dangling_distance', 10, '6.5（本ツール D9）', '未接続線の端点と接続先候補の距離しきい値（px）'),
+    ('sites_aligned', True, '1.1 / 6.6 G-3', '拠点間で設計方針をそろえているか（true なら拠点間比較 X-04 と補完を行う）'),
+    ('l2_switching', 'core', '1.1 / 6.6 G-1', 'L2 スイッチングを担う機器（core=コアSWと配下の L2SW。FW・RT を L2 経路に数えない / any）'),
 ]
 
 

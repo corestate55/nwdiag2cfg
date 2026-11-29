@@ -15,6 +15,9 @@ trunk_extra = []                  # trunk に足すコマンド。例: ["switchp
 unused_ports = "none"             # none（書かない）/ shutdown
 stp_mode = "rapid-pvst"
 dangling_distance = 10            # 未接続線の端点から接続先候補までの距離（px）
+sites_aligned = true              # 拠点間で設計方針をそろえている（拠点間比較 X-04 と描き漏れの補完を行う。6.6 G-3）
+l2_switching = "core"             # core: L2 スイッチングはコアSWと配下の L2SW。FW・RT を L2 経路に数えない（6.6 G-1）/ any
+# sites_aligned = false と l2_switching = "any" にすると、ナレッジ v1.1 と同じ判定になる
 
 # 機種の記法を名前のパターンで指定する（iosxe / isr / asa）。図の機種名から判定できないときに使う。
 [platform]

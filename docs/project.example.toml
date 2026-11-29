@@ -1,6 +1,6 @@
 # nwdiag2cfg 既定値ファイル（プロジェクトごとの設計ルール）の例
 #   nwdiag2cfg -f 図.drawio.svg -t 物理・論理 -p project.toml
-# 書かなかった項目はナレッジ v1.1 の既定値を使い、configs.md 5章「既定値を使った項目」に一覧で出る。
+# 書かなかった項目はナレッジ（v1.3）の既定値を使い、configs.md 5章「既定値を使った項目」に一覧で出る。
 # 図と既定値ファイルが食い違うときは、既定値ファイルを優先する（設計計画 D3）。
 
 [defaults]
@@ -17,6 +17,7 @@ stp_mode = "rapid-pvst"
 dangling_distance = 10            # 未接続線の端点から接続先候補までの距離（px）
 sites_aligned = true              # 拠点間で設計方針をそろえている（拠点間比較 X-04 と描き漏れの補完を行う。6.6 G-3）
 l2_switching = "core"             # core: L2 スイッチングはコアSWと配下の L2SW。FW・RT を L2 経路に数えない（6.6 G-1）/ any
+aggregate_trunk = "full"          # full: 集約 VLAN の trunk は払い出し単位があっても範囲全体（6.6 G-4）/ unit: 単位の機器へのリンクは <TBD>（0.2.0 までの扱い）
 # sites_aligned = false と l2_switching = "any" にすると、ナレッジ v1.1 と同じ判定になる
 
 # 機種の記法を名前のパターンで指定する（iosxe / isr / asa）。図の機種名から判定できないときに使う。

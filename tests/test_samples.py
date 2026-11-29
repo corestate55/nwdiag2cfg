@@ -53,6 +53,43 @@ class Book4CTest(unittest.TestCase):
             cm = f.read()
         self.assertRegex(cm, r'\| コア間 \| MGMT \| os1 \| tk1 \| 意図した差 \|')
 
+    def test_floor_trunk_full_range(self):
+        """フロアSW 向けの trunk は払い出し単位があっても範囲全体（ナレッジ v1.3 5.4、6.6 G-4）"""
+        b = block(read(self.out, 'tk1-core01'), 'interface TenGigabitEthernet0/7')
+        self.assertRegex(b, r'switchport trunk allowed vlan 9,300-399\b')
+        self.assertNotIn('<TBD', b)
+        f = read(self.out, 'tk1-fnacc01')
+        for ifn in ('interface Port-channel1', 'interface TenGigabitEthernet0/1'):
+            self.assertRegex(block(f, ifn), r'switchport trunk allowed vlan 9,300-399\b', ifn)
+        self.assertIn('vlan 300-399', f)
+
+    def test_floor_access_tbd(self):
+        """1 VLAN しか書けない access ポートだけ、単位ごとの <TBD>（5.4）"""
+        f = read(self.out, 'tk1-fnacc01')
+        self.assertIn('switchport access vlan <TBD:OFFICE_Fn_VLAN@tk1-fnacc01>', f)
+
+    def test_no_unit_note_finding(self):
+        """払い出し単位の注記が無いことは指摘しない（5.4）"""
+        with open(os.path.join(self.out, 'review.md'), encoding='utf-8') as f:
+            md = f.read()
+        self.assertNotIn('払い出し単位（注記）が見つからない', md)
+        with open(os.path.join(self.out, 'configs.md'), encoding='utf-8') as f:
+            self.assertRegex(f.read(), r'\| aggregate_trunk \| full \|')
+
+    def test_aggregate_trunk_unit(self):
+        """aggregate_trunk = "unit" なら 0.2.0 までと同じく、フロアSW 向けの trunk も <TBD>"""
+        with tempfile.TemporaryDirectory() as d:
+            toml = os.path.join(d, 'p.toml')
+            with open(toml, 'w', encoding='utf-8') as f:
+                f.write('[defaults]\naggregate_trunk = "unit"\n')
+            out = os.path.join(d, 'o')
+            rc, _, err = run('-f', BOOK, '-t', '物理・論理合成図_4C', '--aux-tab', '論理構成図_4C', '-p', toml, '-o', out, '-q')
+            self.assertEqual(rc, 0, err)
+            b = block(read(out, 'tk1-core01'), 'interface TenGigabitEthernet0/7')
+            self.assertIn('switchport trunk allowed vlan 9,<TBD:OFFICE_Fn_VLAN@tk1-fnacc01>', b)
+            # 複数の単位を通すコア間 Po1 は範囲のまま
+            self.assertIn('switchport trunk allowed vlan 2,10-11,100-399', block(read(out, 'tk1-core01'), 'interface Port-channel1'))
+
     def test_mgmt_from_logical_page(self):
         b = block(read(self.out, 'os1-core01'), 'interface Vlan9')
         self.assertIn('ip address 172.18.1.1 255.255.255.0', b)

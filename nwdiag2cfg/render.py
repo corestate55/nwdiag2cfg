@@ -114,7 +114,11 @@ def port_vlan_items(M, pt):
             continue
         if sg.aggregate:
             tok = None
-            if sg.unit and sg.unit.get('group'):
+            # trunk は範囲全体（G-4）。単位ごとの値は access だけ。unit 指定なら v1.2.1 までの扱い（5.4）
+            per_unit = access or M.project.get('aggregate_trunk') == 'unit'
+            if not access:
+                M.project.note_default('aggregate_trunk', [pt.dev.cfgname])
+            if per_unit and sg.unit and sg.unit.get('group'):
                 tok = unit_token(M, sg, pt.dev)
                 if tok is None:
                     for pd in peer_devs:
@@ -123,7 +127,10 @@ def port_vlan_items(M, pt):
                             break
             if tok:
                 items.append(tok)
-                notes.append('%s は払い出し単位（%s）の機器向けなので <TBD>（5.4）' % (sg.name, sg.unit['text']))
+                if access:
+                    notes.append('%s は払い出し単位（%s）ごとに1 VLAN なので access の VLAN は <TBD>（5.4）' % (sg.name, sg.unit['text']))
+                else:
+                    notes.append('%s は払い出し単位（%s）の機器向けなので <TBD>（5.4、aggregate_trunk = "unit"）' % (sg.name, sg.unit['text']))
             elif access:
                 items.append('<TBD:%s_VLAN>' % sg.name)
                 notes.append('%s は VLAN 範囲なので access の VLAN は <TBD>' % sg.name)

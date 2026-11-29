@@ -1222,12 +1222,7 @@ def _aggregates(M):
             for x in comp:
                 group[x.uid] = head
         sg.unit['group'] = group
-    for sg in aggs:
-        if sg.unit is None:
-            M.F.add('V-05', 'INFO', '%s %s VLAN%s' % (sg.site, sg.name, sg.vlan_text()),
-                    '集約表現の VLAN の払い出し単位（注記）が見つからない',
-                    recommend='「フロアごとに1VLAN」などの注記か、既定値ファイルの aggregates で単位を指定する',
-                    provisional='図の線のとおり範囲のまま設定。単位ごとの絞り込みを確認してください（5.4）', cells=sg.items[:1])
+    # 払い出し単位の注記が無いことは指摘しない（ナレッジ v1.3 5.4）
 
 
 def unit_token(M, sg, dv):

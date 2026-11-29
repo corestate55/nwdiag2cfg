@@ -71,8 +71,8 @@ def configs_md(M, cfgs, meta):
     L += ['- 入力: `%s`（sha256: `%s`）' % (meta['file'], meta['sha256'][:16]),
           '- 対象タブ: 「%s」' % meta['tab'],
           '- 補助タブ: %s' % ('、'.join('「%s」' % a for a in meta['aux']) if meta['aux'] else 'なし（--aux-tab 未指定。経路・X-01〜03 は対象外）'),
-          '- 既定値ファイル: %s' % (meta['project'] or 'なし（すべてナレッジ v1.2.1 の既定値）'),
-          '- ツール: nwdiag2cfg %s（ナレッジ v1.2.1 準拠）' % meta['version'],
+          '- 既定値ファイル: %s' % (meta['project'] or 'なし（すべてナレッジ v1.3 の既定値）'),
+          '- ツール: nwdiag2cfg %s（ナレッジ v1.3 準拠）' % meta['version'],
           '- 作成日: %s' % meta['date'], '']
     errs = [f for f in M.F.items if f.sev == 'ERROR']
     L += ['## 0. 要約', '',

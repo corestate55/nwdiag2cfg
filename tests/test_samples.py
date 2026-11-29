@@ -37,9 +37,21 @@ class Book4CTest(unittest.TestCase):
         self.assertEqual(len(os.listdir(os.path.join(self.out, 'configs'))), 18)
 
     def test_os1_po1(self):
-        """未接続線 -119 は EXT↔GRT の線。Po1 に VLAN2 は入らない（基準トライアルの誤りの修正）"""
-        b = block(read(self.out, 'os1-core01'), 'interface Port-channel1')
-        self.assertIn('switchport trunk allowed vlan 9-11,300-399', b)
+        """大阪 Po1 の EXT（VLAN2）は図の描き漏れ。FW・RT 経由でしか VRRP がつながらないので補完する（ナレッジ v1.2.1 6.6）"""
+        c = read(self.out, 'os1-core01')
+        for ifn in ('interface Port-channel1', 'interface TenGigabitEthernet0/23', 'interface TenGigabitEthernet0/24'):
+            b = block(c, ifn)
+            self.assertIn('switchport trunk allowed vlan 2,9-11,300-399 ! WARN', b, ifn)
+            self.assertIn('図の描き漏れを補完: EXT（VLAN2）', b, ifn)
+
+    def test_design_findings(self):
+        with open(os.path.join(self.out, 'review.md'), encoding='utf-8') as f:
+            md = f.read()
+        self.assertRegex(md, r'\| ERROR \| L-07 / X-04 \| [^|]+\| os1-core01 ⇔ os1-core02 EXT \|')
+        self.assertNotIn('tk1-core01 ⇔ tk1-core02 MGMT', md)   # L2SW 経由は G-2 で可
+        with open(os.path.join(self.out, 'configs.md'), encoding='utf-8') as f:
+            cm = f.read()
+        self.assertRegex(cm, r'\| コア間 \| MGMT \| os1 \| tk1 \| 意図した差 \|')
 
     def test_mgmt_from_logical_page(self):
         b = block(read(self.out, 'os1-core01'), 'interface Vlan9')
@@ -72,6 +84,8 @@ class SeminarTest(unittest.TestCase):
                 core = read(out, 'ngt1-core01')
                 self.assertIn('vrf definition N-corp', core)
                 self.assertIn('interface Vlan90', core)
+                with open(os.path.join(out, 'configs.md'), encoding='utf-8') as f:
+                    self.assertIn('対象外（拠点が1つ（ngt1））', f.read())
 
 
 if __name__ == '__main__':

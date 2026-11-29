@@ -101,7 +101,10 @@ def detect_loops(M):
             basis='VLAN ごとに、両端が同じ VLAN を通すリンクでグラフを作り、閉路を検出',
             recommend='STP の設計（ルートブリッジ、ブロック位置）を確認する。%s' % (
                 'ASA の BVI は STP に参加せず BPDU を転送するだけなので、コア側の STP でブロックされることを確認する' if stp_ng else ''),
-            provisional='図の接続のまま設定（1.3 原則）。STP（%s）を有効にし、冗長ペアの01号機をルートにした' % M.project.get('stp_mode'),
+            provisional='図の接続のまま設定（1.3 原則）。STP（%s）を有効にし、冗長ペアの01号機をルートにした%s' % (
+                M.project.get('stp_mode'),
+                '。FW・RT は L2 経路として数えない（6.6 G-1）ので、ループは STP でコア側がブロックする前提'
+                if (roles & {'fw', 'router'}) and M.project.get('l2_switching') == 'core' else ''),
             cells=[])
         for d in devs:
             f.attach(d.cfgname, None)

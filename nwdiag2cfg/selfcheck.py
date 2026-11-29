@@ -150,6 +150,9 @@ def run_selfcheck(M, cfgs):
     F.ran('V-08')
 
     # ---- L-07: 冗長ペアのセグメントの L2 連続性（コンフィグから作ったグラフ）
+    # design.py で補完の判断はすでに行っている。ここでは生成したコンフィグで実際につながったかを確かめる。
+    core_only = M.project.get('l2_switching') == 'core'
+    flagged = {(x['a'].uid, x['key']): x for x in getattr(M, 'design', {}).get('pairs', []) if x.get('flagged')}
     for a in M.nw():
         b = a.pair
         if b is None or not a.primary:
@@ -160,6 +163,9 @@ def run_selfcheck(M, cfgs):
             sg = M.segments.get(la.segkey)
             if sg is None or not sg.vlan:
                 continue
+            fl = flagged.get((a.uid, la.segkey))
+            if fl is not None and not fl.get('complemented'):
+                continue   # 補完できなかったものは design.py で ERROR にしてある
             vid = sg.vlan[0]
             es = []
             via = defaultdict(list)
@@ -178,20 +184,25 @@ def run_selfcheck(M, cfgs):
                     seen.add(sig)
                     es.append((p.dev.uid, q.dev.uid))
                     via[frozenset([p.dev.uid, q.dev.uid])].append(lk)
+            if core_only:
+                es = [e for e in es if M.dev(e[0]).role not in ('fw', 'router') and M.dev(e[1]).role not in ('fw', 'router')]
             direct = frozenset([a.uid, b.uid]) in via
             nodes = {x for e in es for x in e} | {a.uid, b.uid}
             f = components(nodes, es)
+            target = '%s ⇔ %s %s' % (a.cfgname, b.cfgname, sg.name)
             if f(a.uid) != f(b.uid):
-                F.add('L-07', 'ERROR', '%s ⇔ %s %s' % (a.cfgname, b.cfgname, sg.name),
-                      'VRRP を組む VLAN%s が2台の間で L2 的につながっていない' % sg.vlan_text(),
+                F.add('L-07', 'ERROR', target,
+                      ('補完した後も、' if fl else '') + 'VRRP を組む VLAN%s が2台の間で L2 的につながっていない%s' % (
+                          sg.vlan_text(), '（FW・RT は L2 経路に数えない。6.6 G-1）' if core_only else ''),
                       basis='生成したコンフィグの access/trunk から VLAN ごとのグラフを作って確認',
-                      recommend='コア間 trunk（Po）にこの VLAN を通すか、図の構成を確認する。つながらないと両方がマスターになる',
+                      recommend='コア間 trunk（Po）にこの VLAN を通すか、図の構成を確認する。つながらないと両方がマスターになる'
+                                + ('。ツールの不具合の可能性もある（--debug の model.json を確認）' if fl else ''),
                       provisional='図のとおり設定').attach(a.cfgname, None).attach(b.cfgname, None)
-            elif not direct:
+            elif not direct and not core_only:
                 path = _path(M, es, a.uid, b.uid)
                 mids = [M.dev(u) for u in path[1:-1]]
                 kinds = {d.role for d in mids}
-                F.add('L-07', 'WARN' if kinds & {'fw', 'router'} else 'INFO', '%s ⇔ %s %s' % (a.cfgname, b.cfgname, sg.name),
+                F.add('L-07', 'WARN' if kinds & {'fw', 'router'} else 'INFO', target,
                       'VRRP を組む VLAN%s は2台の直接の trunk には無く、%s を経由してだけつながる' % (
                           sg.vlan_text(), ' → '.join(d.cfgname for d in mids)),
                       basis='生成したコンフィグの access/trunk から VLAN ごとのグラフを作って確認',

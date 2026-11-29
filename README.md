@@ -1,7 +1,7 @@
 # nwdiag2cfg
 
 物理・論理合成図（drawio）から、NW 機器のコンフィグとレビュー指摘を生成する CLI です。
-AI を介さず、`図からコンフィグ変換ナレッジ.md`（v1.1）の規則をそのままコードにしています。
+AI を介さず、`図からコンフィグ変換ナレッジ.md`（v1.2.1）の規則をそのままコードにしています。
 
 - 入力: drawio ファイル（`.drawio` / `.drawio.svg` / `.xml`、圧縮ページも可）の「物理・論理合成図」タブ
 - 出力: コンフィグ（Cisco IOS-XE / ISR / ASA 記法）、変換レポート、指摘一覧（Markdown と CSV）
@@ -82,8 +82,22 @@ ln -s "$PWD/bin/nwdiag2cfg" ~/.local/bin/nwdiag2cfg
 
 ## 図の描き方の前提
 
-ナレッジ v1.1 の表現規約に従った図を前提にしています（色＝セグメント、GRT/vrf の箱＝ルーティングテーブル、`.N` のバッジ＝IP の第4オクテット、凡例の線種＝ケーブル種別、冗長ペアの片方の省略、など）。
+ナレッジ v1.2.1 の表現規約に従った図を前提にしています（色＝セグメント、GRT/vrf の箱＝ルーティングテーブル、`.N` のバッジ＝IP の第4オクテット、凡例の線種＝ケーブル種別、冗長ペアの片方の省略、など）。
 カラー版のみ対象です（モノクロ版のラベル照合 X-03 は行いません）。
+
+### 設計原則による描き漏れの補完（ナレッジ 6.6）
+
+図に描かれない設計原則を既定として持ち、それに反する描き漏れはコンフィグで補います。
+
+- G-1: L2 スイッチングはコアSWと配下の L2SW が担う。FW・RT は L2 経路に数えない
+- G-2: 冗長ペア（VRRP）のセグメントは、ペアの2台の間に L2 経路を持つ
+- G-3: 拠点間で設計方針をそろえる（同じ役割のリンクの所属を拠点間で比べる。X-04）
+
+冗長ペアのセグメントが FW・RT 経由でしかつながらないときは、ペアの直結リンク（Po）にそのセグメントを補い、
+`! WARN R-xxx 図の描き漏れを補完: …` を付けます。指摘は `L-07 / X-04`（ERROR）の1行です。
+拠点間比較の結果は configs.md の 2.5 節に出ます。補うのは所属の有無だけで、VLAN ID やアドレスはその拠点の値を使います。
+
+既定値ファイルで `sites_aligned = false`、`l2_switching = "any"` にすると、補完も拠点間比較もしません（ナレッジ v1.1 と同じ判定）。
 
 ## 制限
 
@@ -95,7 +109,7 @@ ln -s "$PWD/bin/nwdiag2cfg" ~/.local/bin/nwdiag2cfg
 
 ```bash
 python3 -m pytest -q          # または python3 -m unittest discover -s tests -t .
-python3 tests/fixtures/make_fixtures.py   # 合成図 tests/fixtures/lab.drawio を作り直す
+python3 tests/fixtures/make_fixtures.py   # 合成図 tests/fixtures/lab.drawio・two_sites.drawio を作り直す
 ```
 
 `tests/test_samples.py` は書籍・セミナーの図での回帰テストです（書籍の図の入手先は「サンプルの図」を参照）。図のファイルが無い環境ではスキップします
@@ -109,6 +123,7 @@ python3 tests/fixtures/make_fixtures.py   # 合成図 tests/fixtures/lab.drawio 
 | `extract.py` | 図形の分類（機器・ポート・横線・ラベル・バッジ・ルーティング箱）と線の分類 |
 | `aux.py` | 補助ページ（論理構成図）の読取り（セグメント・注記・経路矢印） |
 | `build.py` | 中間表現の構築と推論（冗長ペア、対称性、未接続線、L3、VRRP、アドレス矛盾、集約 VLAN） |
+| `design.py` | 設計原則と拠点間比較による描き漏れの判断と補完（6.6、L-07、X-04） |
 | `routes.py` | 静的経路（補助ページの矢印、既定値ファイル、管理経路） |
 | `checks.py` | チェック（N/A/V/P/L/M/X/D） |
 | `render.py` | コンフィグの生成 |

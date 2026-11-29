@@ -635,11 +635,47 @@ def _support_seg(M, nitem, ndev, key):
             q = lk.other(pt)
             if q is not None and any(k[1] == color for k in q.eff_memb()):
                 return '接続先の %s %s が同じ色のセグメントに所属' % (q.dev.cfgname, q.name)
+        r = _support_other_site_seg(M, pt, key)
+        if r:
+            return r
+    return ''
+
+
+def _role_key(dev):
+    """拠点の接頭辞を除いた名前（os1-core01 → core01）。他拠点の同じ役割の機器の対応付けに使う"""
+    base = re.sub(r'-dup\d+$', '', dev.name)
+    return (dev.role, base.split('-', 1)[1] if '-' in base else base)
+
+
+def other_site_peers(M, dev):
+    """他拠点の同じ役割・同じ名前（接頭辞を除く）の機器（6.5 の裏付け、6.6 G-3）"""
+    if not M.project.get('sites_aligned'):
+        return []
+    k = _role_key(dev)
+    return [d for d in M.devices if d.site != dev.site and d.is_nw and _role_key(d) == k]
+
+
+def _support_other_site_seg(M, pt, key):
+    sg = M.segments.get(key)
+    if sg is None or not sg.name:
+        return ''
+    for od in other_site_peers(M, pt.dev):
+        op = od.ports.get(pt.name)
+        if op is not None and any(M.segments[k].name == sg.name for k in op.eff_memb() if k in M.segments):
+            return '他拠点の %s %s が同じ名前のセグメント（%s）に所属（6.6 G-3）' % (od.cfgname, op.name, sg.name)
     return ''
 
 
 def _support_link(M, pa, pb):
     A = pa.dev
+    for od in other_site_peers(M, A):
+        op = od.ports.get(pa.name)
+        if op is None:
+            continue
+        for lk in op.links:
+            q = lk.other(op)
+            if q is not None and _role_key(q.dev) == _role_key(pb.dev) and q.name == pb.name:
+                return '他拠点の %s %s が %s %s に接続（6.6 G-3）' % (od.cfgname, op.name, q.dev.cfgname, q.name)
     if A.pair is not None:
         for p2 in A.pair.ports.values():
             for lk in p2.links:

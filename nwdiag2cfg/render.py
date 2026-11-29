@@ -89,7 +89,8 @@ def _warn(M, dev, port=None):
 
 def _warn_comment(M, dev, port=None):
     ids = _warn(M, dev, port)
-    return (' ! WARN %s' % ' '.join(ids)) if ids else ''
+    notes = [f.comment for f in M.F.items if (dev.cfgname, port) in f.refs and f.comment]
+    return (' ! WARN %s' % ' '.join(ids + notes)) if ids else ''
 
 
 # ---------------------------------------------------------------- ポートの VLAN

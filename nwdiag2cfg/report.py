@@ -12,7 +12,8 @@ from .render import port_vlan_items, vlan_list, long_name
 
 HOW = {'edge': '所属線【図】', 'label': 'ラベルへの線【図】(D-04)', 'dangling': '未接続線を推定【推測】(P-01)',
        'symmetry': '冗長ペアの対称性【推測：対称性】', 'server': 'サーバー側の所属【図】(R16)', 'badge': 'IP バッジ【図】',
-       'r12': 'Mgmt ポート（R12）【推測】', 'override': '既定値ファイル【指定】'}
+       'r12': 'Mgmt ポート（R12）【推測】', 'override': '既定値ファイル【指定】',
+       'design': '設計原則・拠点比較で補完【推測：拠点比較】(6.6)'}
 ROLE = {'fw': 'FW', 'router': 'ルーター', 'l3sw': 'L3SW', 'l2sw': 'L2SW', 'ap': '無線AP', 'server': 'サーバー', 'other': 'その他'}
 COLS = ['ID', '重要度', 'チェックID', 'ページ', '対象', '図の位置', '図の記載', '問題', '根拠', '推奨対応', 'コンフィグでの暫定扱い',
         '状態', '確認者・日付', 'メモ', 'キー']
@@ -70,15 +71,16 @@ def configs_md(M, cfgs, meta):
     L += ['- 入力: `%s`（sha256: `%s`）' % (meta['file'], meta['sha256'][:16]),
           '- 対象タブ: 「%s」' % meta['tab'],
           '- 補助タブ: %s' % ('、'.join('「%s」' % a for a in meta['aux']) if meta['aux'] else 'なし（--aux-tab 未指定。経路・X-01〜03 は対象外）'),
-          '- 既定値ファイル: %s' % (meta['project'] or 'なし（すべてナレッジ v1.1 の既定値）'),
-          '- ツール: nwdiag2cfg %s（ナレッジ v1.1 準拠）' % meta['version'],
+          '- 既定値ファイル: %s' % (meta['project'] or 'なし（すべてナレッジ v1.2.1 の既定値）'),
+          '- ツール: nwdiag2cfg %s（ナレッジ v1.2.1 準拠）' % meta['version'],
           '- 作成日: %s' % meta['date'], '']
     errs = [f for f in M.F.items if f.sev == 'ERROR']
     L += ['## 0. 要約', '',
           '- コンフィグ: %d 台（`configs/`）。無線AP・サーバーは対象外（9章）' % len(cfgs),
           '- 指摘: ERROR %d / WARN %d / INFO %d 件（review.md）' % tuple(
               len([f for f in M.F.items if f.sev == s]) for s in ('ERROR', 'WARN', 'INFO')),
-          '- 未確定値（<TBD>）: %d 箇所（6章）' % len(collect_tbd(cfgs)), '']
+          '- 未確定値（<TBD>）: %d 箇所（6章）' % len(collect_tbd(cfgs)),
+          '- 設計原則による描き漏れの補完: %d 箇所（2.5 節・7章）' % len(getattr(M, 'design', {}).get('complements', [])), '']
     if errs:
         L += ['**ERROR の指摘**', '']
         for f in errs:
@@ -142,6 +144,7 @@ def configs_md(M, cfgs, meta):
             rows.append((d.cfgname, pt.name + ('（%s）' % ','.join(x.name for x in pt.members) if pt.members else ''),
                          mode or '-', vlan_list(items) if items else '-', '、'.join(hows)))
     L += table(['機器', 'ポート', 'モード', 'VLAN', '根拠'], rows) + ['']
+    L += design_section(M)
     # 3. 機器別
     L += ['## 3. 機器別コンフィグ', '']
     for name in sorted(cfgs):
@@ -221,6 +224,39 @@ def _fids(M, dev, port=None):
     return ', '.join(f.id for f in M.F.items if (dev.cfgname, port) in f.refs)
 
 
+ST = {'direct': 'ペアの直結リンクでつながる', 'l2sw': 'コア配下の L2SW 経由でつながる（G-2 を満たす）',
+      'fwrt': 'FW・RT 経由でだけつながる（G-1 により、つながっていないとみなす）', 'none': 'つながらない'}
+
+
+def design_section(M):
+    D = getattr(M, 'design', None)
+    if D is None:
+        return []
+    L = ['### 2.5 設計原則と拠点間比較（ナレッジ 6.6）', '',
+         '- 既定の設計原則: G-1 L2 スイッチングはコアSWと配下の L2SW が担い、FW・RT は L2 経路にしない（l2_switching = %s）。'
+         'G-2 冗長ペアのセグメントはペア間に L2 経路を持つ。G-3 拠点間で設計方針をそろえる（sites_aligned = %s）' % (
+             M.project.get('l2_switching'), str(M.project.get('sites_aligned')).lower()), '',
+         '**冗長ペアのセグメントのペア間 L2 経路（補完前の図）**', '']
+    rows = []
+    for x in D['pairs']:
+        sg = M.segments[x['key']]
+        rows.append(('%s ⇔ %s' % (x['a'].cfgname, x['b'].cfgname), '%s（VLAN%s）' % (sg.name, sg.vlan_text()), ST[x['status']],
+                     '補完' if x.get('complemented') else ('ERROR（補完できない）' if x.get('flagged') else '-')))
+    L += (table(['冗長ペア', 'セグメント', 'ペア間の L2 経路', '扱い'], rows) if rows else ['冗長ペア（VIP のある L3SW のペア）なし']) + ['']
+    L += ['**拠点間比較（X-04）**', '']
+    if M.F.na.get('X-04'):
+        L += ['対象外（%s）' % M.F.na['X-04'], '']
+    elif not D['compare']:
+        L += ['同じ役割のリンクの所属に、拠点間の差はない', '']
+    else:
+        rows = []
+        for r in D['compare']:
+            note = ('注記「%s」' % r['note'][0][:60]) if r.get('note') else ''
+            rows.append((r['cls'], r['name'], '・'.join(r['have']), r['lack'], r['judge'], r['reason'] + ('。' + note if note else '')))
+        L += table(['機能の組', 'セグメント', 'ある拠点', '無い拠点', '判断', '理由'], rows) + ['']
+    return L
+
+
 def evidence_rows(M, d):
     rows = []
 
@@ -285,7 +321,11 @@ def evidence_rows(M, d):
         if notes:
             why += '。' + '。'.join(notes)
         lab = '【図】' + ('【推測：対称性】' if any(x.how == 'symmetry' for x in m.values()) else '') + \
-            ('【推測】' if any(x.how in ('dangling',) for x in m.values()) else '')
+            ('【推測】' if any(x.how in ('dangling',) for x in m.values()) else '') + \
+            ('【推測：拠点比較】' if any(x.how == 'design' for x in m.values()) else '')
+        for x in m.values():
+            if x.how == 'design' and x.segkey in M.segments:
+                why += '。%s は図に無いが補完: %s' % (M.segments[x.segkey].name, x.note)
         add('%s %s %s' % (pt.name, mode, vlan_list(items)), why, lab, _fids(M, d, pt.name))
     if d.mgmt:
         mg = d.mgmt

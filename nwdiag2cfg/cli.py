@@ -17,6 +17,7 @@ from . import __version__
 from . import aux as A
 from . import build as B
 from . import checks as C
+from . import design as DS
 from . import drawio as D
 from . import extract as X
 from . import report as R
@@ -108,6 +109,7 @@ def main(argv=None):
     F = Findings(a.tab)
     M = B.build(raw, project, F, ax)
     RT.build_routes(M)
+    DS.run(M)
     C.detect_loops(M)
     C.run_checks(M)
     meta = dict(version=__version__, file=os.path.basename(a.file), tab=a.tab, aux=a.aux_tab,

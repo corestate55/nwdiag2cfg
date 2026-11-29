@@ -21,7 +21,7 @@ CHECK_IDS = [
     ('L-07', '冗長ペアのセグメントの L2 連続性'),
     ('M-01', '管理IFの無い機器'), ('M-02', '管理経路の単一障害点'), ('M-03', 'OOB とインバンドの混在'), ('M-04', '管理サービスの所在'),
     ('X-01', '合成図と論理構成図のセグメント一致'), ('X-02', '合成図と物理構成図の機器・結線の一致'),
-    ('X-03', 'カラー版とモノクロ版のラベル差分'),
+    ('X-03', 'カラー版とモノクロ版のラベル差分'), ('X-04', '拠点間の同種構成の差分'),
     ('D-01', '凡例に無い色・線種'), ('D-02', '線の交差でつながりが曖昧な箇所'), ('D-03', '所属線の色の不一致'),
     ('D-04', '所属線がラベルにつながっている'),
 ]
@@ -31,6 +31,9 @@ class Finding:
     def __init__(self, check, sev, target, problem, basis='', recommend='', provisional='', cells=(), diagram='',
                  page=''):
         self.check = check
+        # 1つの事象に複数のチェックが当たるときは 'L-07 / X-04' のように併記する（ナレッジ v1.2.1 8.2）
+        self.checks = [c.strip() for c in check.split('/') if c.strip()]
+        self.comment = ''   # コンフィグの ! WARN の後ろに付ける補足（例: 図の描き漏れを補完: ...）
         self.sev = sev
         self.target = target
         self.problem = problem
@@ -77,7 +80,7 @@ class Findings:
             if g.key == f.key:
                 return g
         self.items.append(f)
-        self.done.add(check)
+        self.done.update(f.checks)
         return f
 
     def ran(self, *checks):
@@ -93,7 +96,7 @@ class Findings:
         return self.items
 
     def by_check(self, check):
-        return [f for f in self.items if f.check == check]
+        return [f for f in self.items if check in f.checks]
 
 
 class Evidence:
